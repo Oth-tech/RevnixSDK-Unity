@@ -146,13 +146,16 @@ namespace Revnix.Tests
         {
             public Func<string, RevnixHttpResponse> Entitlements;
             public int EntitlementCalls;
+            public string LastIfNoneMatch;
+            public RevnixHttpResponse Other = new RevnixHttpResponse(200, "{}");
 
             public Task<RevnixHttpResponse> Send(
                 string method, string url, string jsonBody,
                 IReadOnlyDictionary<string, string> headers, int timeoutMs)
             {
-                if (!url.Contains("/entitlements")) return Task.FromResult(new RevnixHttpResponse(200, "{}"));
+                if (!url.Contains("/entitlements")) return Task.FromResult(Other);
                 EntitlementCalls++;
+                headers.TryGetValue("If-None-Match", out LastIfNoneMatch);
                 var cid = Uri.UnescapeDataString(url.Split('/').Reverse().Skip(1).First());
                 return Task.FromResult(Entitlements(cid));
             }
@@ -403,6 +406,188 @@ namespace Revnix.Tests
 
             Assert.AreEqual(7, settled.Cursor);
             Assert.AreEqual(3, h.Http.EntitlementCalls);
+        }
+
+        private const string ETag = "\"0123456789abcdef0123456789abcdef\"";
+
+        private static RevnixHttpResponse WithETag(RevnixHttpResponse r, int status = 200, string body = null)
+            => new RevnixHttpResponse(status, body ?? r.Body, null, r.SignedAtHeader, r.SignatureHeader, ETag);
+
+        private static RevnixHttpResponse NotModified(Harness h, string cid, long signedAt)
+        {
+            var r = h.Key.Response(Body(true), cid, signedAt);
+            return new RevnixHttpResponse(304, "", null, r.SignedAtHeader, r.SignatureHeader, ETag);
+        }
+
+        [Test]
+        public void ATwoHundredStoresItsETagAndTheNextFetchSendsIfNoneMatch()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+            Assert.IsNull(h.Http.LastIfNoneMatch);
+            Assert.AreEqual(1, h.Http.EntitlementCalls);
+            StringAssert.Contains(ETag.Replace("\"", "\\\""), h.Cache(client.CustomerId()));
+
+            h.Now += 1000;
+            Run(client.Entitlements());
+            Assert.AreEqual(ETag, h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void AStoredRecordWithoutAnETagSendsNoHeader()
+        {
+            var h = new Harness();
+            var client = h.Client();
+            var cid = client.CustomerId();
+            h.Storage.Set("revnix.ent." + cid, h.Key.CacheEntry(Body(true), cid, h.Now, h.Now));
+            h.SignedLive();
+            Run(client.Entitlements());
+            Assert.AreEqual(1, h.Http.EntitlementCalls);
+            Assert.IsNull(h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void AValidlySignedThreeOhFourReturnsTheStoredBodyAsFreshAndKeepsTheETag()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+
+            h.Now += 60_000;
+            h.Http.Entitlements = cid => NotModified(h, cid, h.Now);
+            var snapshot = Run(client.Entitlements());
+            Assert.IsFalse(snapshot.Stale);
+            Assert.AreEqual(h.Now, snapshot.FetchedAt);
+            Assert.IsTrue(snapshot.IsEntitled("pro"));
+            StringAssert.Contains(ETag.Replace("\"", "\\\""), h.Cache(client.CustomerId()));
+            StringAssert.Contains("\"signedAt\":\"" + h.Now + "\"", h.Cache(client.CustomerId()));
+        }
+
+        [Test]
+        public void AThreeOhFourWithABadOrMissingSignatureFailsLikeABadTwoHundred()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+
+            h.Now += 60_000;
+            h.Http.Entitlements = cid => new RevnixHttpResponse(304, "", null, h.Now.ToString(), "AAAA", ETag);
+            Assert.IsTrue(Run(client.Entitlements()).Stale);
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            Run(client.Entitlements());
+            h.Http.Entitlements = cid => new RevnixHttpResponse(304, "", null, null, null, ETag);
+            Assert.IsTrue(Run(client.Entitlements()).Stale);
+        }
+
+        [Test]
+        public void AThreeOhFourWithNoStoredRecordIsRejectedWithStatus304()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => NotModified(h, cid, h.Now);
+            var err = Assert.Catch<RevnixException>(() => Run(h.Client().Entitlements()));
+            Assert.AreEqual(304, err.Status);
+        }
+
+        [Test]
+        public void AThreeOhFourOnAnotherRequestStillThrows()
+        {
+            var h = new Harness();
+            h.Http.Other = new RevnixHttpResponse(304, "");
+            var err = Assert.Catch<RevnixException>(() => Run(h.Client().ResolvePlacement("main")));
+            Assert.AreEqual(304, err.Status);
+        }
+
+        [Test]
+        public void AFailingThreeOhFourDropsTheETagSoTheNextFetchIsUnconditional()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+
+            h.Now += 60_000;
+            h.Http.Entitlements = cid => new RevnixHttpResponse(304, "", null, h.Now.ToString(), "AAAA", ETag);
+            Assert.IsTrue(Run(client.Entitlements()).Stale);
+            Assert.AreEqual(2, h.Http.EntitlementCalls);
+            Assert.AreEqual(ETag, h.Http.LastIfNoneMatch);
+
+            h.SignedLive();
+            Assert.IsFalse(Run(client.Entitlements()).Stale);
+            Assert.AreEqual(3, h.Http.EntitlementCalls);
+            Assert.IsNull(h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void AMalformedETagIsNotStored()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid =>
+            {
+                var r = h.Key.Response(Body(true), cid, h.Now);
+                return new RevnixHttpResponse(200, r.Body, null, r.SignedAtHeader, r.SignatureHeader, "W/\"abc\"");
+            };
+            var client = h.Client();
+            Run(client.Entitlements());
+            Run(client.Entitlements());
+            Assert.AreEqual(2, h.Http.EntitlementCalls);
+            Assert.IsNull(h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void AWeakETagIsStoredAndSentAsReceived()
+        {
+            const string Weak = "W/\"0123456789abcdef0123456789abcdef\"";
+            var h = new Harness();
+            h.Http.Entitlements = cid =>
+            {
+                var r = h.Key.Response(Body(true), cid, h.Now);
+                return new RevnixHttpResponse(200, r.Body, null, r.SignedAtHeader, r.SignatureHeader, Weak);
+            };
+            var client = h.Client();
+            Run(client.Entitlements());
+            Run(client.Entitlements());
+            Assert.AreEqual(2, h.Http.EntitlementCalls);
+            Assert.AreEqual(Weak, h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void ATamperedStoredRecordSendsNoIfNoneMatch()
+        {
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+            var key = "revnix.ent." + client.CustomerId();
+            var map = RevnixJson.ParseObject(h.Storage.Get(key));
+            map["body"] = Body(false);
+            h.Storage.Set(key, RevnixJson.Serialize(map));
+
+            Run(client.Entitlements());
+            Assert.AreEqual(2, h.Http.EntitlementCalls);
+            Assert.IsNull(h.Http.LastIfNoneMatch);
+        }
+
+        [Test]
+        public void ALaterTwoHundredWithANewETagReplacesTheStoredTag()
+        {
+            const string Rotated = "\"fedcba9876543210fedcba9876543210\"";
+            var h = new Harness();
+            h.Http.Entitlements = cid => WithETag(h.Key.Response(Body(true), cid, h.Now));
+            var client = h.Client();
+            Run(client.Entitlements());
+            h.Http.Entitlements = cid =>
+            {
+                var r = h.Key.Response(Body(true, 8), cid, h.Now);
+                return new RevnixHttpResponse(200, r.Body, null, r.SignedAtHeader, r.SignatureHeader, Rotated);
+            };
+            Run(client.Entitlements());
+            Assert.AreEqual(ETag, h.Http.LastIfNoneMatch);
+            Run(client.Entitlements());
+            Assert.AreEqual(Rotated, h.Http.LastIfNoneMatch);
         }
     }
 }

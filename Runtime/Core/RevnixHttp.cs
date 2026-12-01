@@ -14,19 +14,21 @@ namespace Revnix
         public readonly string RetryAfterHeader;
         public readonly string SignedAtHeader;
         public readonly string SignatureHeader;
+        public readonly string ETagHeader;
 
         public RevnixHttpResponse(int status, string body, string retryAfterHeader = null)
             : this(status, body, retryAfterHeader, null, null) { }
 
         /// <summary>Entitlement responses need <c>Revnix-Signed-At</c> and <c>Revnix-Signature</c>; without them the client rejects the response.</summary>
         public RevnixHttpResponse(int status, string body, string retryAfterHeader,
-            string signedAtHeader, string signatureHeader)
+            string signedAtHeader, string signatureHeader, string etagHeader = null)
         {
             Status = status;
             Body = body ?? "";
             RetryAfterHeader = retryAfterHeader;
             SignedAtHeader = signedAtHeader;
             SignatureHeader = signatureHeader;
+            ETagHeader = etagHeader;
         }
     }
 

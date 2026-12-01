@@ -4,6 +4,8 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## Unreleased
 
+## 2.2.0 (2026-12-01)
+
 ### Added
 
 - Entitlement reads send `If-None-Match`; when nothing changed the server answers with a signed 304 and no body, and the stored copy is reused. `RevnixHttpResponse` gains an optional `ETagHeader` (custom `IRevnixHttp` implementations should pass the ETag response header through).

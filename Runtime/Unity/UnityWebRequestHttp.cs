@@ -69,7 +69,8 @@ namespace Revnix.Unity
                                 request.downloadHandler.text,
                                 request.GetResponseHeader("Retry-After"),
                                 request.GetResponseHeader("Revnix-Signed-At"),
-                                request.GetResponseHeader("Revnix-Signature")));
+                                request.GetResponseHeader("Revnix-Signature"),
+                                request.GetResponseHeader("ETag")));
                             break;
                         }
                     }

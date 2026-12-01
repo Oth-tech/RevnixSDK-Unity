@@ -770,16 +770,29 @@ namespace Revnix
         private async Task<CustomerEntitlements> FetchFreshEntitlements(
             string cid, long nowMs, int? timeoutMs = null)
         {
+            var stored = CacheEntryFor(cid);
             var response = await Send(
-                "GET", new[] { "v1", "customers", cid, "entitlements" }, timeoutMs: timeoutMs);
-            if (!IsValidSignature(cid, response.Body, response.SignedAtHeader, response.SignatureHeader))
+                "GET", new[] { "v1", "customers", cid, "entitlements" },
+                extraHeaders: stored?.ETag == null ? null : new Dictionary<string, string> { ["If-None-Match"] = stored.ETag },
+                timeoutMs: timeoutMs);
+            var notModified = response.Status == 304;
+            var body = notModified ? stored?.Body : response.Body;
+            if (!IsValidSignature(cid, body, response.SignedAtHeader, response.SignatureHeader))
             {
+                if (notModified && stored?.ETag != null)
+                {
+                    var map = RevnixJson.ParseObject(_config.Storage.Get(CacheKey(cid)));
+                    map.Remove("etag");
+                    _config.Storage.Set(CacheKey(cid), RevnixJson.Serialize(map));
+                }
                 throw new RevnixBadResponseException("entitlements response has a missing or invalid signature");
             }
-            var snapshot = DecodeEntitlements(response.Body);
+            var snapshot = DecodeEntitlements(body);
             snapshot.Stale = false;
             snapshot.FetchedAt = nowMs;
-            StoreCacheEntry(cid, response.Body, response.SignedAtHeader, response.SignatureHeader, nowMs);
+            StoreCacheEntry(cid, body, response.SignedAtHeader, response.SignatureHeader, nowMs,
+                (response.ETagHeader != null && Regex.IsMatch(response.ETagHeader, "^(W/)?\"[0-9a-f]{32}\"$") ? response.ETagHeader : null)
+                ?? (notModified ? stored.ETag : null));
             return snapshot;
         }
 
@@ -1958,7 +1971,8 @@ namespace Revnix
             var response = await _config.Http.Send(
                 method, url, jsonBody, headers, timeoutMs ?? (int)_config.Timeout.TotalMilliseconds);
 
-            if (response.Status < 200 || response.Status >= 300)
+            var notModified = response.Status == 304 && extraHeaders != null && extraHeaders.ContainsKey("If-None-Match");
+            if (!notModified && (response.Status < 200 || response.Status >= 300))
             {
                 var message = "";
                 try
@@ -2030,6 +2044,8 @@ namespace Revnix
         {
             public CustomerEntitlements Snapshot;
             public long FetchedAt;
+            public string Body;
+            public string ETag;
         }
 
         private sealed class QueuedPurchase
@@ -2096,6 +2112,8 @@ namespace Revnix
                 {
                     Snapshot = CustomerEntitlements.FromJson(RevnixJson.ParseObject(body)),
                     FetchedAt = Math.Min(fetchedAt.Value, long.Parse(signedAt, CultureInfo.InvariantCulture)),
+                    Body = body,
+                    ETag = RevnixJson.GetString(map, "etag"),
                 };
             }
             catch (FormatException)
@@ -2134,15 +2152,17 @@ namespace Revnix
             return hex.ToString();
         }
 
-        private void StoreCacheEntry(string cid, string body, string signedAt, string signature, long fetchedAt)
+        private void StoreCacheEntry(string cid, string body, string signedAt, string signature, long fetchedAt, string etag)
         {
-            var raw = RevnixJson.Serialize(new Dictionary<string, object>
+            var fields = new Dictionary<string, object>
             {
                 ["body"] = body,
                 ["signedAt"] = signedAt,
                 ["signature"] = signature,
                 ["fetchedAt"] = fetchedAt,
-            });
+            };
+            if (etag != null) fields["etag"] = etag;
+            var raw = RevnixJson.Serialize(fields);
             _config.Storage.Set(CacheKey(cid), raw);
             _verifiedCache = Tuple.Create(cid, raw);
 

@@ -111,7 +111,7 @@ With the [Revnix paywall builder](https://www.revnix.io/docs/paywall-builder) yo
 - **Native UGUI renderer**: `RevnixPaywallView.Create` draws the published design under any Canvas, all nine layout templates, no prefabs or bundled assets.
 - **Update without redeploying**: change prices, copy or layout any time; the next placement resolve picks it up.
 - **Implicit placements**: trigger a paywall on install, launch, session start or a deep link from the dashboard; the game only handles `onImplicitPaywall`. See [Implicit placements](https://www.revnix.io/docs/implicit-placements).
-- **Localized**: Restore, Terms and Privacy labels in 43 languages; `RevnixSdk.SetLocale("de")` forces one.
+- **Localized**: Restore, Terms and Privacy labels in 43 languages, following the language the paywall is displayed in; `RevnixSdk.SetLocale("de")` picks that language for paywalls translated into it.
 
 ```csharp
 var placement = await revnix.ResolvePlacement("main_paywall");

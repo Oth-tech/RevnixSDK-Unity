@@ -38,7 +38,7 @@ namespace Revnix
     /// </summary>
     public sealed class RevnixClient
     {
-        public const string SdkVersion = "2.3.4";
+        public const string SdkVersion = "2.3.5";
 
         private const long ExpiryGraceMs = 3L * 24 * 3600 * 1000;
         private const long RollbackToleranceMs = 5L * 60 * 1000;

@@ -99,6 +99,7 @@ Your API key and deployment URL are in the dashboard under Settings. See [API ke
 - Entitlements and placements are cached on device, so paid players stay unlocked offline. Entitlement responses carry an ECDSA P-256 signature the SDK checks against pinned keys; an unsigned or forged response is rejected and the last verified cache answers instead.
 - Failed registrations are queued durably and retried on the next launch.
 - No Unity IAP? Call `RegisterPurchase()` with the store token yourself.
+- Web checkout: `await revnix.Checkout(productId, successUrl, cancelUrl)` returns a Stripe Checkout URL for you to open with `Application.OpenURL`. Store rules for digital goods in iOS and Android apps still apply.
 
 Learn more in [Make purchases](https://www.revnix.io/docs/unity/make-purchases) and [Check entitlements](https://www.revnix.io/docs/unity/check-entitlements).
 

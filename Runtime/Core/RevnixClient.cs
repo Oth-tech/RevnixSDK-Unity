@@ -999,6 +999,28 @@ namespace Revnix
             return Decode(raw, RegisterPurchaseResult.FromJson);
         }
 
+        /// <summary>Starts a Stripe Checkout session for the current customer and
+        /// returns its URL. Open it yourself, for example with
+        /// <c>Application.OpenURL</c>. Selling digital goods through a web
+        /// checkout inside an iOS or Android app is subject to App Store and
+        /// Google Play rules. Both return URLs must be https.</summary>
+        public async Task<string> Checkout(string productId, string successUrl, string cancelUrl)
+        {
+            if (string.IsNullOrEmpty(productId)) throw new ArgumentException("productId is required");
+            if (string.IsNullOrEmpty(successUrl)) throw new ArgumentException("successUrl is required");
+            if (string.IsNullOrEmpty(cancelUrl)) throw new ArgumentException("cancelUrl is required");
+            var body = new Dictionary<string, object>
+            {
+                ["customerId"] = CustomerId(),
+                ["productId"] = productId,
+                ["successUrl"] = successUrl,
+                ["cancelUrl"] = cancelUrl,
+            };
+            var raw = await Request("POST", new[] { "v1", "checkout" }, body);
+            return Decode(raw, map => RevnixJson.GetString(map, "url"))
+                ?? throw new RevnixBadResponseException();
+        }
+
         // ── Placements & telemetry ───────────────────────────────────────────
 
         /// <summary>Served from a cache under 24 h old when there is one,

@@ -4,6 +4,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## Unreleased
 
+### Added
+
+- `RevnixClient.Checkout(productId, successUrl, cancelUrl)` starts a Stripe web checkout for the current customer and returns the Stripe Checkout URL for your app to open. Selling digital goods through a web checkout inside an iOS or Android app is subject to App Store and Google Play rules.
+
 ## 2.3.6 (2026-12-14)
 
 No SDK changes. Version moved in lockstep with revnix-app release 7d64a1a; the package contents are identical to 2.3.5.

@@ -4,6 +4,10 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## Unreleased
 
+## 2.3.9 (2026-12-19)
+
+No SDK changes. Version moved in lockstep with revnix-app release 4d5a3a8; the package contents are identical to 2.3.8.
+
 ## 2.3.8 (2026-12-18)
 
 No SDK changes. Version moved in lockstep with revnix-app release 56fd66e; the package contents are identical to 2.3.7.

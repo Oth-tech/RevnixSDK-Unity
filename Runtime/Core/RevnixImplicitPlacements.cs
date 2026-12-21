@@ -97,30 +97,29 @@ namespace Revnix
     /// about JSON.</summary>
     public static class RevnixImplicitConfig
     {
-        /// <summary>The configured keys from a <c>GET /v1/config</c> body. An
-        /// unparseable body answers "none" rather than throwing: the caller
-        /// treats a failure as "nothing configured", and a malformed 200 (a
-        /// captive portal) must land in the same place as a 500.</summary>
-        public static HashSet<string> Parse(string raw)
+        internal static (HashSet<string> Keys, List<CancelReason> CancelReasons) Parse(string raw)
         {
             var keys = new HashSet<string>();
+            var reasons = new List<CancelReason>();
             try
             {
                 var map = RevnixJson.ParseObject(raw);
-                var list = RevnixJson.GetList(map, "implicitPlacements");
-                if (list == null) return keys;
-                foreach (var entry in list)
+                foreach (var entry in RevnixJson.GetList(map, "implicitPlacements"))
                 {
                     var key = entry as string;
                     if (key != null) keys.Add(key);
                 }
+                foreach (var entry in RevnixJson.GetList(map, "cancelReasons"))
+                {
+                    var reason = entry is Dictionary<string, object> item ? CancelReason.FromJson(item) : null;
+                    if (reason != null) reasons.Add(reason);
+                }
             }
             catch (Exception)
             {
-                // Answering "none" is the safe direction: the app simply does
-                // not fire, rather than firing for moments nobody configured.
+                return (new HashSet<string>(), new List<CancelReason>());
             }
-            return keys;
+            return (keys, reasons);
         }
 
         /// <summary>True when a trigger response actually RESOLVED — status

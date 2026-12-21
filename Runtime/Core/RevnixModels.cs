@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace Revnix
 {
@@ -125,6 +126,33 @@ namespace Revnix
             foreach (var src in Sources) ent.Sources.Add(src.Inactive());
             return ent;
         }
+    }
+
+    public sealed class CancelReason
+    {
+        private static readonly Regex IdRe = new Regex(@"^[a-z0-9_]{1,32}\z");
+
+        public string Id;
+        public string Label;
+
+        public string PlacementKey;
+
+        public static CancelReason FromJson(Dictionary<string, object> map)
+        {
+            var id = RevnixJson.GetString(map, "id");
+            var label = RevnixJson.GetString(map, "label");
+            if (id == null || !IdRe.IsMatch(id) || string.IsNullOrWhiteSpace(label)) return null;
+            var placementKey = RevnixJson.GetString(map, "placementKey");
+            return new CancelReason
+            {
+                Id = id,
+                Label = label,
+                PlacementKey = string.IsNullOrWhiteSpace(placementKey) ? null : placementKey,
+            };
+        }
+
+        public static string EventName(string step, string reasonId = null)
+            => reasonId == null ? "cancel_" + step : "cancel_" + step + "_" + reasonId;
     }
 
     public sealed class CustomerEntitlements

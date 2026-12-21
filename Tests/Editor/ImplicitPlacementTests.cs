@@ -131,7 +131,7 @@ namespace Revnix.Tests
         public void ConfigParseNamesOnlyWhatTheServerSent()
         {
             var keys = RevnixImplicitConfig.Parse(
-                "{\"revision\":3,\"implicitPlacements\":[\"app_launch\",\"paywall_decline\"]}");
+                "{\"revision\":3,\"implicitPlacements\":[\"app_launch\",\"paywall_decline\"]}").Keys;
             Assert.IsTrue(keys.Contains("app_launch"));
             Assert.IsTrue(keys.Contains("paywall_decline"));
             Assert.IsFalse(keys.Contains("session_start"));
@@ -144,11 +144,11 @@ namespace Revnix.Tests
             // Answering "none" is the safe direction: the game simply does not
             // fire, rather than firing for moments nobody configured. A
             // captive-portal 200 must land in the same place as a 500.
-            Assert.AreEqual(0, RevnixImplicitConfig.Parse("<html>not json</html>").Count);
-            Assert.AreEqual(0, RevnixImplicitConfig.Parse("{\"revision\":null}").Count);
+            Assert.AreEqual(0, RevnixImplicitConfig.Parse("<html>not json</html>").Keys.Count);
+            Assert.AreEqual(0, RevnixImplicitConfig.Parse("{\"revision\":null}").Keys.Count);
             Assert.AreEqual(
                 0,
-                RevnixImplicitConfig.Parse("{\"implicitPlacements\":[]}").Count);
+                RevnixImplicitConfig.Parse("{\"implicitPlacements\":[]}").Keys.Count);
         }
 
         [Test]

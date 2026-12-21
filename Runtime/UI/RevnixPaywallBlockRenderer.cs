@@ -91,6 +91,12 @@ namespace Revnix.Unity.UI
         /// paywall, like an SDK that predates them.</summary>
         public Action<int> OnNavigate;
 
+        /// <summary>The screens visited before <see cref="ScreenIndex"/>,
+        /// newest last. The renderer pushes on next and pops on back, so the
+        /// host keeps one list for the life of the paywall. Null means back
+        /// always goes one screen down.</summary>
+        public List<int> ScreenHistory;
+
         /// <summary>Where the renderer reports a paint string it could not
         /// read. Local only — it never leaves the device. The screen still
         /// draws (a fill falls back to a colour from the design), so this is
@@ -362,7 +368,7 @@ namespace Revnix.Unity.UI
             switch (block.Kind)
             {
                 case PaywallBlockKind.Text:
-                    return ActOnTap(RenderText(block, parent, resolved.TagPackage), block.Action);
+                    return ActOnTap(RenderText(block, parent, resolved.TagPackage), block.Action, block.GoTo);
                 case PaywallBlockKind.Image:
                     return ActOnTap(
                         RenderImage(
@@ -370,7 +376,8 @@ namespace Revnix.Unity.UI
                             parent,
                             !string.IsNullOrEmpty(block.Url) ? block.Url : _ctx.HeroImageUrl,
                             !string.IsNullOrEmpty(block.Placeholder) ? block.Placeholder : block.Url),
-                        block.Action);
+                        block.Action,
+                        block.GoTo);
                 case PaywallBlockKind.List:
                     return RenderList(block, parent);
                 case PaywallBlockKind.Products:
@@ -743,7 +750,7 @@ namespace Revnix.Unity.UI
             button.transition = Selectable.Transition.None;
             button.targetGraphic = image;
             go.AddComponent<RevnixPaywallPressOpacity>();
-            var tap = TapHandler(block.Action);
+            var tap = TapHandler(block.Action, block.GoTo);
             if (tap != null)
             {
                 button.onClick.AddListener(() => tap());
@@ -967,9 +974,9 @@ namespace Revnix.Unity.UI
             return go;
         }
 
-        private GameObject ActOnTap(GameObject go, BlockAction action)
+        private GameObject ActOnTap(GameObject go, BlockAction action, object goTo)
         {
-            var tap = TapHandler(action);
+            var tap = TapHandler(action, goTo);
             if (go == null || tap == null) return go;
             var target = go.GetComponent<Graphic>();
             if (target == null)
@@ -987,22 +994,21 @@ namespace Revnix.Unity.UI
             return go;
         }
 
-        private Action TapHandler(BlockAction action)
+        private Action TapHandler(BlockAction action, object goTo)
         {
-            switch (action)
-            {
-                case BlockAction.Close: return _ctx.OnClose;
-                case BlockAction.Next: return Navigate(_screen + 1);
-                case BlockAction.Back: return Navigate(_screen - 1);
-                default: return null;
-            }
-        }
-
-        private Action Navigate(int index)
-        {
+            if (action == BlockAction.Close) return _ctx.OnClose;
             var onNavigate = _ctx.OnNavigate;
-            if (onNavigate == null || _screen >= _doc.Screens.Count || index < 0) return null;
-            return () => onNavigate(index);
+            if (onNavigate == null) return null;
+            var history = _ctx.ScreenHistory;
+            var to = _doc.StepScreen(_screen, action, goTo, history);
+            if (to == null) return null;
+            var from = _screen;
+            return () =>
+            {
+                if (action == BlockAction.Next) history?.Add(from);
+                else if (history != null && history.Count > 0) history.RemoveAt(history.Count - 1);
+                onNavigate(to.Value);
+            };
         }
 
         /// <summary>

@@ -224,6 +224,87 @@ namespace Revnix.Tests
             Assert.AreEqual(0, single.Screens.Count);
         }
 
+        private static PaywallBlockDoc ThreeScreens() =>
+            PaywallBlockDoc.Parse(RevnixJson.Parse(@"{ ""screens"": [
+              [ { ""id"": ""a"", ""type"": ""text"", ""text"": ""One"" } ],
+              [ { ""id"": ""b"", ""type"": ""text"", ""text"": ""Two"" } ],
+              [ { ""id"": ""c"", ""type"": ""text"", ""text"": ""Three"" } ] ],
+              ""blocks"": [ { ""id"": ""p"", ""type"": ""button"", ""label"": ""Start"" } ] }"));
+
+        [Test]
+        public void NextFollowsAValidGotoForwardBackwardAndToThePaywall()
+        {
+            var doc = ThreeScreens();
+            Assert.AreEqual(3, doc.Screens.Count);
+            Assert.AreEqual(1, doc.StepScreen(0, BlockAction.Next, 1, null));
+            Assert.AreEqual(2, doc.StepScreen(0, BlockAction.Next, 2, null));
+            Assert.AreEqual(0, doc.StepScreen(1, BlockAction.Next, 0, null));
+            Assert.AreEqual(0, doc.StepScreen(2, BlockAction.Next, 0, null));
+            Assert.AreEqual(3, doc.StepScreen(0, BlockAction.Next, "paywall", null));
+            Assert.AreEqual(1, doc.StepScreen(0, BlockAction.Next, null, null));
+        }
+
+        [Test]
+        public void NextWithAnInvalidGotoFallsBackToTheNextScreen()
+        {
+            var doc = ThreeScreens();
+            foreach (var bad in new object[] { -1, 3, 99, 0.5, "1", "intro", true, null, new object() })
+            {
+                Assert.AreEqual(1, doc.StepScreen(0, BlockAction.Next, bad, null), bad?.ToString());
+            }
+        }
+
+        [Test]
+        public void BackReturnsTheLastHistoryEntryElseThePreviousScreen()
+        {
+            var doc = ThreeScreens();
+            Assert.AreEqual(2, doc.StepScreen(1, BlockAction.Back, null, new List<int> { 2 }));
+            Assert.AreEqual(1, doc.StepScreen(2, BlockAction.Back, null, new List<int> { 0, 1 }));
+            Assert.AreEqual(0, doc.StepScreen(1, BlockAction.Back, null, new List<int>()));
+            Assert.AreEqual(0, doc.StepScreen(1, BlockAction.Back, null, null));
+            Assert.IsNull(doc.StepScreen(0, BlockAction.Back, null, new List<int>()));
+        }
+
+        [Test]
+        public void ATapPastTheLastIntroScreenDoesNothing()
+        {
+            var doc = ThreeScreens();
+            Assert.IsNull(doc.StepScreen(3, BlockAction.Next, 0, null));
+            Assert.IsNull(doc.StepScreen(3, BlockAction.Next, null, null));
+            Assert.IsNull(doc.StepScreen(3, BlockAction.Back, null, new List<int> { 1 }));
+        }
+
+        private static object GotoOf(string type, string raw)
+        {
+            var extra = type == "button" ? @"""label"": ""Go"", " : type == "text" ? @"""text"": ""Go"", " : "";
+            var parsed = PaywallBlockDoc.Parse(RevnixJson.Parse(
+                @"{ ""blocks"": [ { ""id"": ""b"", ""type"": """ + type + @""", " + extra + @"""action"": ""next"", ""goto"": " + raw + " } ] }"));
+            return parsed.Blocks[0].GoTo;
+        }
+
+        [Test]
+        public void GotoParsesOnButtonTextAndImageBlocks()
+        {
+            foreach (var type in new[] { "button", "text", "image" })
+            {
+                Assert.AreEqual("paywall", GotoOf(type, @"""paywall"""), type);
+                Assert.AreEqual(2, GotoOf(type, "2"), type);
+                Assert.AreEqual(0, GotoOf(type, "0"), type);
+            }
+        }
+
+        [Test]
+        public void AGotoThatIsNotAnIntegerOrPaywallParsesAsAbsent()
+        {
+            foreach (var type in new[] { "button", "text", "image" })
+            {
+                foreach (var raw in new[] { "-1", "0.5", @"""1""", @"""intro""", "true", "null", "{}" })
+                {
+                    Assert.IsNull(GotoOf(type, raw), type + " " + raw);
+                }
+            }
+        }
+
         [Test]
         public void LocalizesScreenBlocks()
         {

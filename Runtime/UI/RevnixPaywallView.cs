@@ -122,6 +122,7 @@ namespace Revnix.Unity.UI
         private readonly Dictionary<string, int> _carouselPages = new Dictionary<string, int>();
         private readonly Dictionary<string, double> _videoPositions = new Dictionary<string, double>();
         private int _screenIndex;
+        private readonly List<int> _screenHistory = new List<int>();
 
         /// <summary>Whether the view drew a designed (block) paywall.</summary>
         private bool _blockPaywall;
@@ -424,6 +425,7 @@ namespace Revnix.Unity.UI
                     OnPrivacy = _options.OnPrivacy,
                     OnClose = _options.OnClose == null ? null : (Action)CloseAndReport,
                     ScreenIndex = _screenIndex,
+                    ScreenHistory = _screenHistory,
                     OnNavigate = index =>
                     {
                         _screenIndex = index;

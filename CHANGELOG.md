@@ -6,6 +6,7 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Block paywalls can branch between intro screens. A `next` block with `goto` set to a screen number opens that screen, and `goto: "paywall"` opens the paywall. `back` returns to the screen the customer came from. `PaywallBlock` gains `GoTo`, `BlockRenderContext` gains `ScreenHistory`, and `PaywallBlockDoc.StepScreen` holds the rule.
 - Customer Center. `RevnixCustomerCenterView.Create` lists active subscriptions, restores purchases and runs a cancel flow. It asks for a reason, can show an offer paywall and then opens the store's subscription page. `RevnixClient.CancelReasons()` reads the reasons from `/v1/config`, and `RevnixSdk.ShowManageSubscriptions()` opens the App Store or Google Play page.
 - `RedeemWebPurchase(linkOrCode)` gives a purchase made on a Revnix paywall link to the current customer. Pass the URL your app was opened from the link's Open button (`Application.absoluteURL` or `Application.deepLinkActivated`), or the bare `rvx_web_` code. It returns false when the URL carries no Revnix code, retries for a few seconds while the payment is still on its way, adopts the server's customer id and waits for the entitlement. A code another customer already redeemed throws `RevnixPurchaseBlockedException`. Needs the `/v1/web-purchases/redeem` route on the server.
 

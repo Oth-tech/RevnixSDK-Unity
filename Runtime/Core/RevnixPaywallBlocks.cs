@@ -470,6 +470,12 @@ namespace Revnix
         /// <see cref="BlockAction"/>.</summary>
         public BlockAction Action = BlockAction.None;
 
+        /// <summary>Where a <see cref="BlockAction.Next"/> tap goes: an
+        /// <c>int</c> index into <see cref="PaywallBlockDoc.Screens"/>, the
+        /// string <c>"paywall"</c>, or null for the next screen in order. JSON
+        /// key <c>goto</c>.</summary>
+        public object GoTo;
+
         // text / button
         public string Text;
         public string Label;
@@ -620,6 +626,30 @@ namespace Revnix
             return (PaywallBlockDoc)MemberwiseClone();
         }
 
+        /// <summary>The screen a <see cref="BlockAction.Next"/> or
+        /// <see cref="BlockAction.Back"/> tap on intro screen
+        /// <paramref name="index"/> leads to, where the count of
+        /// <see cref="Screens"/> is the paywall. Null when the tap goes
+        /// nowhere. <paramref name="history"/> holds the screens visited
+        /// before this one, newest last.</summary>
+        public int? StepScreen(int index, BlockAction action, object goTo, IReadOnlyList<int> history)
+        {
+            var count = Screens.Count;
+            if (index >= count) return null;
+            switch (action)
+            {
+                case BlockAction.Next:
+                    if ((goTo as string) == "paywall") return count;
+                    if (goTo is int n && n >= 0 && n < count) return n;
+                    return index + 1;
+                case BlockAction.Back:
+                    if (history != null && history.Count > 0) return history[history.Count - 1];
+                    return index > 0 ? index - 1 : (int?)null;
+                default:
+                    return null;
+            }
+        }
+
         /// <summary>
         /// Turns the raw <c>config.blocks</c> into a document, or null when it
         /// is not one. Never throws — a malformed tree costs the DESIGN, and
@@ -677,6 +707,7 @@ namespace Revnix
                     ? visibility
                     : null,
                 Action = ParseAction(RevnixJson.GetString(map, "action")),
+                GoTo = ParseGoTo(map),
             };
             switch (RevnixJson.GetString(map, "type"))
             {
@@ -775,6 +806,14 @@ namespace Revnix
                     break;
             }
             return block;
+        }
+
+        private static object ParseGoTo(Dictionary<string, object> map)
+        {
+            map.TryGetValue("goto", out var goTo);
+            if ((goTo as string) == "paywall") return "paywall";
+            if (goTo is long n && n >= 0 && n <= int.MaxValue) return (int)n;
+            return null;
         }
 
         private static BlockAction ParseAction(string action)

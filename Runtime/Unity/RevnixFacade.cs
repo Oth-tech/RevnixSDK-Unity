@@ -153,6 +153,15 @@ namespace Revnix.Unity
         /// null or empty clears the override.</summary>
         public static void SetLocale(string tag) => RevnixLocale.SetLocaleOverride(tag);
 
+        public static bool ShowManageSubscriptions(string productId = null)
+        {
+            var url = RevnixClient.ManageSubscriptionsUrl(
+                UnityDeviceFacts.PlatformName(Application.platform), Application.identifier, productId);
+            if (url == null) return false;
+            Application.OpenURL(url);
+            return true;
+        }
+
         private static async void RunLaunchChores(RevnixClient client)
         {
             try

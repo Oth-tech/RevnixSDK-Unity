@@ -4,6 +4,14 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ## Unreleased
 
+### Added
+
+- Customer Center. `RevnixCustomerCenterView.Create` lists active subscriptions, restores purchases and runs a cancel flow. It asks for a reason, can show an offer paywall and then opens the store's subscription page. `RevnixClient.CancelReasons()` reads the reasons from `/v1/config`, and `RevnixSdk.ShowManageSubscriptions()` opens the App Store or Google Play page.
+
+### Changed
+
+- `RevnixImplicitConfig.Parse` is now internal and returns the configured keys together with the cancel reasons. Code outside the SDK that called it no longer compiles; read `RevnixClient.CancelReasons()` instead.
+
 ## 2.3.9 (2026-12-19)
 
 No SDK changes. Version moved in lockstep with revnix-app release 4d5a3a8; the package contents are identical to 2.3.8.

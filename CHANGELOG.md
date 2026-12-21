@@ -6,7 +6,12 @@ All notable changes to this package. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Customer Center. `RevnixCustomerCenterView.Create` lists active subscriptions, restores purchases and runs a cancel flow. It asks for a reason, can show an offer paywall and then opens the store's subscription page. `RevnixClient.CancelReasons()` reads the reasons from `/v1/config`, and `RevnixSdk.ShowManageSubscriptions()` opens the App Store or Google Play page.
 - `RedeemWebPurchase(linkOrCode)` gives a purchase made on a Revnix paywall link to the current customer. Pass the URL your app was opened from the link's Open button (`Application.absoluteURL` or `Application.deepLinkActivated`), or the bare `rvx_web_` code. It returns false when the URL carries no Revnix code, retries for a few seconds while the payment is still on its way, adopts the server's customer id and waits for the entitlement. A code another customer already redeemed throws `RevnixPurchaseBlockedException`. Needs the `/v1/web-purchases/redeem` route on the server.
+
+### Changed
+
+- `RevnixImplicitConfig.Parse` is now internal and returns the configured keys together with the cancel reasons. Code outside the SDK that called it no longer compiles; read `RevnixClient.CancelReasons()` instead.
 
 ## 2.3.9 (2026-12-19)
 

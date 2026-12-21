@@ -1429,14 +1429,14 @@ namespace Revnix.Unity.UI
             text.raycastTarget = false;
         }
 
-        private static GameObject NewUI(string name, Transform parent)
+        internal static GameObject NewUI(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(parent, false);
             return go;
         }
 
-        private static void Fill(RectTransform rt)
+        internal static void Fill(RectTransform rt)
         {
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
@@ -1542,7 +1542,7 @@ namespace Revnix.Unity.UI
             return text;
         }
 
-        private static Font LoadLegacyFont()
+        internal static Font LoadLegacyFont()
         {
             // 2022.2 renamed the built-in font; the repo baseline is 2021.3,
             // so try the new name first and fall back to Arial.
@@ -1561,7 +1561,7 @@ namespace Revnix.Unity.UI
             }
         }
 
-        private static Color Hex(string value, Color fallback)
+        internal static Color Hex(string value, Color fallback)
         {
             Color parsed;
             if (!string.IsNullOrEmpty(value) && ColorUtility.TryParseHtmlString(value, out parsed))

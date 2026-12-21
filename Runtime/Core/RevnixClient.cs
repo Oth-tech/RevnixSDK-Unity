@@ -112,7 +112,7 @@ namespace Revnix
         /// launch. <see cref="_implicitConfigRetryAt"/> keeps that retry from
         /// happening on every paywall close of an offline session: one probe
         /// per minute.</summary>
-        private Task<HashSet<string>> _implicitConfig;
+        private Task<(HashSet<string> Keys, List<CancelReason> CancelReasons)> _implicitConfig;
         private long _implicitConfigRetryAt = long.MinValue;
         private const long ImplicitConfigRetryHoldMs = 60_000;
         private Action _lifecycleCancel;
@@ -540,7 +540,7 @@ namespace Revnix
 
         /// <summary>Which of the six this game has configured. See
         /// <see cref="_implicitConfig"/>.</summary>
-        private Task<HashSet<string>> ImplicitConfig()
+        private Task<(HashSet<string> Keys, List<CancelReason> CancelReasons)> ImplicitConfig()
         {
             lock (_lock)
             {
@@ -549,14 +549,14 @@ namespace Revnix
                 // request.
                 if (_config.Now() < _implicitConfigRetryAt)
                 {
-                    return Task.FromResult(new HashSet<string>());
+                    return Task.FromResult((new HashSet<string>(), new List<CancelReason>()));
                 }
                 _implicitConfig = LoadImplicitConfig();
                 return _implicitConfig;
             }
         }
 
-        private async Task<HashSet<string>> LoadImplicitConfig()
+        private async Task<(HashSet<string> Keys, List<CancelReason> CancelReasons)> LoadImplicitConfig()
         {
             try
             {
@@ -584,9 +584,11 @@ namespace Revnix
                     _implicitConfig = null;
                     _implicitConfigRetryAt = _config.Now() + ImplicitConfigRetryHoldMs;
                 }
-                return new HashSet<string>();
+                return (new HashSet<string>(), new List<CancelReason>());
             }
         }
+
+        public async Task<IReadOnlyList<CancelReason>> CancelReasons() => (await ImplicitConfig()).CancelReasons;
 
         /// <summary>Report one implicit moment and present whatever it resolves
         /// to. Returns true when a paywall was handed to the host.
@@ -601,7 +603,7 @@ namespace Revnix
         {
             if (_implicitStopped) return false;
             var key = RevnixImplicitPlacements.KeyOf(placement);
-            var resolve = ImplicitEnabled && (await ImplicitConfig()).Contains(key);
+            var resolve = ImplicitEnabled && (await ImplicitConfig()).Keys.Contains(key);
             if ((!resolve && placement != RevnixImplicitPlacement.DeeplinkOpen) || _implicitStopped)
             {
                 return false;
@@ -997,6 +999,20 @@ namespace Revnix
 
             var raw = await Request("POST", new[] { "v1", "purchases" }, body);
             return Decode(raw, RegisterPurchaseResult.FromJson);
+        }
+
+        public static string ManageSubscriptionsUrl(string platform, string packageId, string productId = null)
+        {
+            switch (platform)
+            {
+                case "ios":
+                    return "https://apps.apple.com/account/subscriptions";
+                case "android":
+                    var url = "https://play.google.com/store/account/subscriptions?package=" + Uri.EscapeDataString(packageId ?? "");
+                    return string.IsNullOrEmpty(productId) ? url : url + "&sku=" + Uri.EscapeDataString(productId);
+                default:
+                    return null;
+            }
         }
 
         /// <summary>Starts a Stripe Checkout session for the current customer and

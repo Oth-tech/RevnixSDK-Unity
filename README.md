@@ -27,6 +27,7 @@ Revnix SDK makes subscriptions, paywalls and attribution for Unity fast and easy
 - [Quick start](#quick-start)
 - [Purchases and entitlements without server code](#purchases-and-entitlements-without-server-code)
 - [Paywalls that update without app releases](#paywalls-that-update-without-app-releases)
+- [Customer Center](#customer-center)
 - [A/B tests with a built-in holdout](#ab-tests-with-a-built-in-holdout)
 - [Attribution and deep links](#attribution-and-deep-links)
 - [Device integrity](#device-integrity)
@@ -128,6 +129,34 @@ var paywall = RevnixPaywallView.Create(canvas.transform, new RevnixPaywallOption
 ```
 
 Learn more in [Show paywalls](https://www.revnix.io/docs/unity/show-paywalls) and [Placements](https://www.revnix.io/docs/placements).
+
+## Customer Center
+
+`RevnixCustomerCenterView.Create` shows the player's active subscriptions with Restore and Cancel buttons. Before sending the player to the App Store or Google Play page, Cancel asks why they want to leave. Set the reasons in the dashboard. A reason with a placement shows that placement's paywall as an offer first. The view tracks `cancel_started`, `cancel_reason_<id>`, `cancel_saved_<id>` and `cancel_left_<id>`.
+
+```csharp
+RevnixCustomerCenterView center = null;
+center = RevnixCustomerCenterView.Create(canvas.transform, new RevnixCustomerCenterOptions
+{
+    Client = revnix,
+    OnClose = () => center.Dismiss(),
+    OnRestore = () => RestoreWithUnityIap(),
+    OnPurchase = packageId => BuyWithUnityIap(packageId),
+    Packages = placement => PackagesFromStore(placement.Offering),
+});
+```
+
+`RevnixSdk.ShowManageSubscriptions()` opens the store page on its own. It returns false outside iOS and Android.
+
+`OnRestore` returns the number of purchases it restored. The screen says "Purchases restored." only when that number is above zero.
+
+Known limits:
+
+- The screen is English only.
+- A player who bought on another store or on the web is sent to this platform's store page.
+- A subscription in billing retry or on hold counts as not active, so Cancel is hidden.
+- On iOS, an offer must be in the same subscription group as the current plan.
+- On Google Play the cancel flow shows no offer, because Unity IAP cannot replace the current subscription; the reason goes straight to the store's cancel page.
 
 ## A/B tests with a built-in holdout
 

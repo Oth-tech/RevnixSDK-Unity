@@ -100,6 +100,7 @@ Your API key and deployment URL are in the dashboard under Settings. See [API ke
 - Failed registrations are queued durably and retried on the next launch.
 - No Unity IAP? Call `RegisterPurchase()` with the store token yourself.
 - Web checkout: `await revnix.Checkout(productId, successUrl, cancelUrl)` returns a Stripe Checkout URL for you to open with `Application.OpenURL`. Store rules for digital goods in iOS and Android apps still apply.
+- Paywall links from ads: `await revnix.RedeemWebPurchase(Application.absoluteURL)` at launch, and the same call from `Application.deepLinkActivated`, claims a purchase made on a Revnix paywall link with an app link. It returns false for links without a Revnix code.
 
 Learn more in [Make purchases](https://www.revnix.io/docs/unity/make-purchases) and [Check entitlements](https://www.revnix.io/docs/unity/check-entitlements).
 

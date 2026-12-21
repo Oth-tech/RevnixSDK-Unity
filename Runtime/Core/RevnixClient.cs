@@ -1021,6 +1021,64 @@ namespace Revnix
                 ?? throw new RevnixBadResponseException();
         }
 
+        private static readonly Regex WebCode = new Regex("[?&#]revnix_web=([^&#]+)");
+
+        /// <summary>Gives a purchase made on a Revnix paywall link to the
+        /// current customer. Pass the URL your app was opened with (the link's
+        /// Open button adds <c>revnix_web=&lt;code&gt;</c> to your app link,
+        /// see <c>Application.absoluteURL</c> and
+        /// <c>Application.deepLinkActivated</c>) or the bare code. Returns
+        /// false when it carries no Revnix code. A 404 (the payment has not
+        /// reached Revnix yet) is retried on <c>ReadYourWritesDelays</c>
+        /// before it is thrown; a 409 means another customer already
+        /// redeemed the code.</summary>
+        public async Task<bool> RedeemWebPurchase(string linkOrCode)
+        {
+            var code = WebPurchaseCode(linkOrCode);
+            if (code == null) return false;
+            var cid = CustomerId();
+            var body = new Dictionary<string, object> { ["customerId"] = cid, ["code"] = code };
+            string raw = null;
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    raw = await Request("POST", new[] { "v1", "web-purchases", "redeem" }, body);
+                    break;
+                }
+                catch (RevnixNotFoundException) when (attempt < _config.ReadYourWritesDelays.Count)
+                {
+                    await _config.Delay(Jittered((int)_config.ReadYourWritesDelays[attempt].TotalMilliseconds));
+                }
+            }
+            var map = Decode(raw, m => m);
+            var canonical = RevnixJson.GetString(map, "customerId") ?? throw new RevnixBadResponseException();
+            if (canonical != cid) _config.Storage.Set(KeyCustomerId, canonical);
+            MarkPlacementsInvalidated();
+            var seq = RevnixJson.GetNullableLong(map, "seq");
+            if (seq.HasValue && _config.ReadYourWritesDelays.Count > 0)
+            {
+                try
+                {
+                    await WaitForEntitlements(seq.Value);
+                }
+                catch (RevnixException err)
+                {
+                    Diagnostic("redeemWebPurchase", err.Message);
+                }
+            }
+            return true;
+        }
+
+        internal static string WebPurchaseCode(string linkOrCode)
+        {
+            var text = (linkOrCode ?? "").Trim();
+            var found = WebCode.Match(text);
+            var code = text;
+            if (found.Success) code = Uri.UnescapeDataString(found.Groups[1].Value);
+            return code.StartsWith("rvx_web_", StringComparison.Ordinal) ? code : null;
+        }
+
         // ── Placements & telemetry ───────────────────────────────────────────
 
         /// <summary>Served from a cache under 24 h old when there is one,
